@@ -1,143 +1,278 @@
 import tkinter as tk
 from tkinter import filedialog, messagebox
-from airport import LoadAirports, SetSchengen, PlotAirports, MapAirports, AddAirport, RemoveAirport, Airport, PrintAirport
+from tkinter import ttk
+import os
+import platform
+import subprocess
+
+from airport import LoadAirports, SetSchengen, PlotAirports, MapAirports, AddAirport, RemoveAirport, Airport, \
+    PrintAirport
+#importem tot el necessari de aircraft.py (versió 2)
+from aircraft import LoadArrivals, PlotArrivals, SaveFlights, PlotAirlines, PlotFlightsType, MapFlights, \
+    LongDistanceArrivals
+
 
 class InterficieAeroports:
     def __init__(self, root):
         self.root = root
-        self.root.title("Gestor d'Aeroports")
+        self.root.title("Gestor d'Aeroports i Vols (Versió 2)")
+        self.root.configure(bg="#F0F4F8")
+        style = ttk.Style()
+        style.theme_use('clam')
+        style.configure("TNotebook", background="#F0F4F8", borderwidth=0)
+        style.configure("TNotebook.Tab", background="#E1E5EA", font=("Helvetica", 10, "bold"), padding=[15, 5],
+                        borderwidth=0)
+        style.map("TNotebook.Tab", background=[("selected", "#FFFFFF")], foreground=[("selected", "#0078D7")])
+
         self.aeroports = []
+        self.vols = []
 
+        self.notebook = ttk.Notebook(root)
+        self.notebook.pack(fill="both", expand=True, padx=15, pady=15)
 
-        frame_top = tk.Frame(root)
-        frame_top.pack(padx=10, pady=8)
+        self.tab_aeroports = tk.Frame(self.notebook, bg="#FFFFFF")
+        self.notebook.add(self.tab_aeroports, text="Gestió d'Aeroports (V1)")
 
-        btn_carregar = tk.Button(frame_top, text="Carregar aeroports", width=20, command=self.carregar)
-        btn_carregar.grid(row=0, column=0, padx=5, pady=5)
+        self.tab_vols = tk.Frame(self.notebook, bg="#FFFFFF")
+        self.notebook.add(self.tab_vols, text="Arribades LEBL (V2)")
 
-        btn_grafic = tk.Button(frame_top, text="Mostrar gràfic", width=20, command=self.mostrar_grafic)
-        btn_grafic.grid(row=0, column=1, padx=5, pady=5)
+        self._construir_pestanya_aeroports()
+        self._construir_pestanya_vols()
 
-        btn_mapa = tk.Button(frame_top, text="Mostrar a Google Earth", width=20, command=self.mostrar_mapa)
-        btn_mapa.grid(row=0, column=2, padx=5, pady=5)
+    # PESTANYA 1: AEROPORTS
+    def _construir_pestanya_aeroports(self):
+        frame_top = tk.Frame(self.tab_aeroports, bg="#FFFFFF")
+        frame_top.pack(padx=10, pady=20)
 
+        #afegim l'estètica
+        tk.Button(frame_top, text="Carregar aeroports", width=20, bg="#0078D7", fg="white",
+                  font=("Helvetica", 10, "bold"), relief="flat", cursor="hand2", command=self.carregar).grid(row=0,
+                                                                                                             column=0,
+                                                                                                             padx=8,
+                                                                                                             pady=8)
+        tk.Button(frame_top, text="Mostrar gràfic", width=20, bg="#0078D7", fg="white", font=("Helvetica", 10, "bold"),
+                  relief="flat", cursor="hand2", command=self.mostrar_grafic).grid(row=0, column=1, padx=8, pady=8)
+        tk.Button(frame_top, text="Mostrar a Google Earth", width=22, bg="#0078D7", fg="white",
+                  font=("Helvetica", 10, "bold"), relief="flat", cursor="hand2", command=self.mostrar_mapa).grid(row=0,
+                                                                                                                 column=2,
+                                                                                                                 padx=8,
+                                                                                                                 pady=8)
 
-        frame_add = tk.LabelFrame(root, text="Afegir aeroport", padx=10, pady=8)
-        frame_add.pack(fill="x", padx=10, pady=6)
-
-        tk.Label(frame_add, text="Codi ICAO:").grid(row=0, column=0, sticky="e")
-        self.entry_codi = tk.Entry(frame_add, width=12)
-        self.entry_codi.grid(row=0, column=1, padx=5, pady=2)
-
-        tk.Label(frame_add, text="Latitud:").grid(row=1, column=0, sticky="e")
-        self.entry_lat = tk.Entry(frame_add, width=12)
-        self.entry_lat.grid(row=1, column=1, padx=5, pady=2)
-
-        tk.Label(frame_add, text="Longitud:").grid(row=2, column=0, sticky="e")
-        self.entry_lon = tk.Entry(frame_add, width=12)
-        self.entry_lon.grid(row=2, column=1, padx=5, pady=2)
-
-        btn_afegir = tk.Button(frame_add, text="Afegir", command=self.afegir)
-        btn_afegir.grid(row=3, column=0, columnspan=2, pady=6)
-
-
-        frame_rem = tk.LabelFrame(root, text="Eliminar aeroport", padx=10, pady=8)
-        frame_rem.pack(fill="x", padx=10, pady=6)
-
-        tk.Label(frame_rem, text="Codi ICAO:").grid(row=0, column=0, sticky="e")
-        self.entry_elim = tk.Entry(frame_rem, width=12)
-        self.entry_elim.grid(row=0, column=1, padx=5, pady=2)
-
-        btn_elim = tk.Button(frame_rem, text="Eliminar", command=self.eliminar)
-        btn_elim.grid(row=1, column=0, columnspan=2, pady=6)
-
-
-        frame_list = tk.LabelFrame(root, text="Llista d'aeroports (primeres 20)", padx=10, pady=8)
-        frame_list.pack(fill="both", expand=True, padx=10, pady=6)
-
-        self.text_list = tk.Text(frame_list, height=12)
-        self.text_list.pack(fill="both", expand=True)
-
-
-        self.label_estat = tk.Label(root, text="Cap fitxer carregat")
-        self.label_estat.pack(pady=4)
+        self.label_estat_ap = tk.Label(self.tab_aeroports, text="Cap fitxer carregat", bg="#FFFFFF",
+                                       font=("Helvetica", 10))
+        self.label_estat_ap.pack(pady=10)
 
     def carregar(self):
-        nom = filedialog.askopenfilename(title="Selecciona fitxer d'aeroports")
-        if not nom:
-            return
+        nom = filedialog.askopenfilename(
+            title="Selecciona fitxer d'aeroports")  #obrirà el buscador d'arxius per tal que li introduim el fitxer d'aeroports
+        if not nom: return
         self.aeroports = LoadAirports(nom)
-
-        i = 0
-        while i < len(self.aeroports):
-            SetSchengen(self.aeroports[i])
-            i += 1
-        self.label_estat.config(text="Carregats {} aeroports".format(len(self.aeroports)))
-        self._actualitzar_llista()
+        for a in self.aeroports: SetSchengen(a)
+        self.label_estat_ap.config(text=f"Carregats {len(self.aeroports)} aeroports", fg="black")
 
     def mostrar_grafic(self):
-        if not self.aeroports:
-            messagebox.showerror("Error", "No hi ha aeroports carregats")
+        missatge_error = ""
+
+        #comprovem si hi ha aeroports
+        if len(self.aeroports) == 0:
+            missatge_error = missatge_error + "No hi ha aeroports carregats. "
+
+        #si la caixa d'errors que hem definit té text, ho mostrem i parem
+        if len(missatge_error) > 0:
+            self.label_estat_ap.config(text="ERROR: " + missatge_error, fg="red")
             return
+
         PlotAirports(self.aeroports)
+        self.label_estat_ap.config(text="Gràfic mostrat correctament.", fg="black")
+
+    def _obrir_kml(self, nom_fitxer):
+        try:
+            #agafem la ruta completa del fitxer
+            ruta_absoluta = os.path.abspath(nom_fitxer)
+            sistema = platform.system()
+
+            if sistema == "Windows":
+                os.startfile(ruta_absoluta)
+            elif sistema == "Darwin":
+                subprocess.call(["open", ruta_absoluta])
+            else:
+                subprocess.call(["xdg-open", ruta_absoluta])
+        except Exception as e:
+            messagebox.showwarning("Mapa", f"No s'ha pogut obrir Google Earth automàticament.\nError: {e}")
 
     def mostrar_mapa(self):
-        if not self.aeroports:
-            messagebox.showerror("Error", "No hi ha aeroports carregats")
+        missatge_error = ""
+
+        if len(self.aeroports) == 0:
+            missatge_error = missatge_error + "No hi ha aeroports carregats. "
+
+        if len(missatge_error) > 0:
+            self.label_estat_ap.config(text="ERROR: " + missatge_error, fg="red")
             return
-        nom = filedialog.asksaveasfilename(defaultextension=".kml", filetypes=[("KML files","*.kml")], title="Guardar KML com...")
+
+        nom_arxiu = "mapa_aeroports_temp.kml"
+        MapAirports(self.aeroports, nom_fitxer=nom_arxiu)
+        self._obrir_kml(nom_arxiu)
+        self.label_estat_ap.config(text="Mapa generat i obert a Google Earth.", fg="black")
+
+    #PESTANYA 2: VOLS (VERSIÓ 2):
+    def _construir_pestanya_vols(self):
+        frame_controls = tk.Frame(self.tab_vols, bg="#FFFFFF")
+        frame_controls.pack(padx=10, pady=20)
+
+        #botons d'accions principals
+        tk.Button(frame_controls, text="Load Arrivals", width=20, bg="#0078D7", fg="white",
+                  font=("Helvetica", 10, "bold"), relief="flat", cursor="hand2", command=self.carregar_vols).grid(row=0,
+                                                                                                                  column=0,
+                                                                                                                  padx=8,
+                                                                                                                  pady=8)
+        tk.Button(frame_controls, text="Save Aircrafts", width=20, bg="#0078D7", fg="white",
+                  font=("Helvetica", 10, "bold"), relief="flat", cursor="hand2", command=self.guardar_vols).grid(row=0,
+                                                                                                                 column=1,
+                                                                                                                 padx=8,
+                                                                                                                 pady=8)
+
+        #botons de gràfics
+        tk.Button(frame_controls, text="Plot Arrivals (Hours)", width=20, bg="#0078D7", fg="white",
+                  font=("Helvetica", 10, "bold"), relief="flat", cursor="hand2", command=self.grafic_hores).grid(row=1,
+                                                                                                                 column=0,
+                                                                                                                 padx=8,
+                                                                                                                 pady=8)
+        tk.Button(frame_controls, text="Plot Arrivals (Airlines)", width=22, bg="#0078D7", fg="white",
+                  font=("Helvetica", 10, "bold"), relief="flat", cursor="hand2", command=self.grafic_aerolinies).grid(
+            row=1, column=1, padx=8, pady=8)
+        tk.Button(frame_controls, text="Plot Schengen vs Non", width=22, bg="#0078D7", fg="white",
+                  font=("Helvetica", 10, "bold"), relief="flat", cursor="hand2", command=self.grafic_schengen).grid(
+            row=1, column=2, padx=8, pady=8)
+
+        # botons de Google Earth
+        tk.Button(frame_controls, text="Map Trajectories", width=20, bg="#0078D7", fg="white",
+                  font=("Helvetica", 10, "bold"), relief="flat", cursor="hand2", command=self.mapa_vols).grid(row=2,
+                                                                                                              column=0,
+                                                                                                              padx=8,
+                                                                                                              pady=8)
+        tk.Button(frame_controls, text="Map Long-Distance", width=22, bg="#0078D7", fg="white",
+                  font=("Helvetica", 10, "bold"), relief="flat", cursor="hand2",
+                  command=self.mapa_vols_llarga_dist).grid(row=2, column=1, padx=8, pady=8)
+
+        self.label_estat_vols = tk.Label(self.tab_vols, text="Cap fitxer de vols carregat", bg="#FFFFFF",
+                                         font=("Helvetica", 10))
+        self.label_estat_vols.pack(pady=15)
+
+    def carregar_vols(self):
+        nom = filedialog.askopenfilename(title="Selecciona fitxer Arrivals.txt")
+        if not nom: return
+        self.vols = LoadArrivals(nom)
+        self.label_estat_vols.config(text=f"Carregats {len(self.vols)} vols", fg="black")
+        messagebox.showinfo("OK", f"S'han carregat {len(self.vols)} vols correctament.")
+
+    def guardar_vols(self):
+        missatge_error = ""
+
+        if len(self.vols) == 0:
+            missatge_error = missatge_error + "No hi ha vols carregats per guardar. "
+
+        if len(missatge_error) > 0:
+            self.label_estat_vols.config(text="ERROR: " + missatge_error, fg="red")
+            return
+
+        nom = filedialog.asksaveasfilename(defaultextension=".txt")
         if not nom:
-            return
-        MapAirports(self.aeroports, nom_fitxer=nom)
-        messagebox.showinfo("Mapa", "Fitxer KML generat: {}".format(nom))
+            return  #si l'usuari tanca la finestra de guardar sense posar nom, no fem res
 
-    def afegir(self):
-        codi = self.entry_codi.get().strip().upper()
-        lat_s = self.entry_lat.get().strip()
-        lon_s = self.entry_lon.get().strip()
-        if codi == "" or lat_s == "" or lon_s == "":
-            messagebox.showerror("Error", "Introdueix codi, latitud i longitud")
-            return
-        try:
-            lat = float(lat_s)
-            lon = float(lon_s)
-        except Exception:
-            messagebox.showerror("Error", "Latitud o longitud no vàlides")
-            return
-        nou = Airport(codi, lat, lon)
-        SetSchengen(nou)
-        res = AddAirport(self.aeroports, nou)
-        if res == 0:
-            messagebox.showinfo("Afegit", "Aeroport {} afegit".format(codi))
-            self._actualitzar_llista()
-        elif res == 1:
-            messagebox.showwarning("Ja existeix", "Aeroport ja existeix")
-        else:
-            messagebox.showerror("Error", "No s'ha pogut afegir")
+        SaveFlights(self.vols, nom)
+        self.label_estat_vols.config(text="Vols desats correctament al fitxer.", fg="green")
 
-    def eliminar(self):
-        codi = self.entry_elim.get().strip().upper()
-        if codi == "":
-            messagebox.showerror("Error", "Introdueix codi ICAO")
-            return
-        res = RemoveAirport(self.aeroports, codi)
-        if res == 0:
-            messagebox.showinfo("Eliminat", "Aeroport {} eliminat".format(codi))
-            self._actualitzar_llista()
-        else:
-            messagebox.showerror("No trobat", "Aeroport no trobat")
+    def grafic_hores(self):
+        missatge_error = ""
+        if len(self.vols) == 0:
+            missatge_error = missatge_error + "Falten els vols. "
 
-    def _actualitzar_llista(self):
-        self.text_list.delete("1.0", tk.END)
-        i = 0
-        while i < len(self.aeroports) and i < 20:
-            a = self.aeroports[i]
-            linia = "{}  lat:{:.6f} lon:{:.6f} Schengen:{}\n".format(a.code, a.lat, a.lon, a.Schengen)
-            self.text_list.insert(tk.END, linia)
-            i += 1
-        self.label_estat.config(text="Mostrant {} aeroports (primeres 20)".format(len(self.aeroports)))
+        if len(missatge_error) > 0:
+            self.label_estat_vols.config(text="ERROR: " + missatge_error, fg="red")
+            return
+
+        PlotArrivals(self.vols)
+        self.label_estat_vols.config(text="Gràfic d'hores mostrat correctament.", fg="black")
+
+    def grafic_aerolinies(self):
+        missatge_error = ""
+        if len(self.vols) == 0:
+            missatge_error = missatge_error + "Falten els vols. "
+
+        if len(missatge_error) > 0:
+            self.label_estat_vols.config(text="ERROR: " + missatge_error, fg="red")
+            return
+
+        PlotAirlines(self.vols)
+        self.label_estat_vols.config(text="Gràfic d'aerolínies mostrat correctament.", fg="black")
+
+    def grafic_schengen(self):
+        #creem una "caixa" buida per anar guardant els errors que trobem
+        missatge_error = ""
+
+        #conprovem els aeroports. Si falten, afegim l'avís a la caixa
+        if len(self.aeroports) == 0:
+            missatge_error = missatge_error + "Falten els aeroports. "
+
+        #ara comprovem els vols. Si falten, afegim l'avís a la mateixa caixa
+        if len(self.vols) == 0:
+            missatge_error = missatge_error + "Falten els vols. "
+
+        #ara fem que es representin els errors
+        if len(missatge_error) > 0:
+            #si hi ha algun error (un o tots dos), ho mostrem tot junt i aturem la funció
+            self.label_estat_vols.config(text="ERROR: " + missatge_error, fg="red")
+            return
+
+        PlotFlightsType(self.vols, self.aeroports)
+
+        #tornem a posar el text normal avisant que tot ha anat bé si no hi ha errors
+        self.label_estat_vols.config(text="Gràfic generat correctament.", fg="black")
+
+    def mapa_vols(self):
+        missatge_error = ""
+
+        if len(self.aeroports) == 0:
+            missatge_error = missatge_error + "Falten els aeroports. "
+        if len(self.vols) == 0:
+            missatge_error = missatge_error + "Falten els vols. "
+
+        if len(missatge_error) > 0:
+            self.label_estat_vols.config(text="ERROR: " + missatge_error, fg="red")
+            return
+
+        nom_arxiu = "trajectes_temp.kml"
+        MapFlights(self.vols, self.aeroports, nom_arxiu)
+        self._obrir_kml(nom_arxiu)
+        self.label_estat_vols.config(text="Mapa de trajectòries obert a Google Earth.", fg="black")
+
+    def mapa_vols_llarga_dist(self):
+        missatge_error = ""
+
+        if len(self.aeroports) == 0:
+            missatge_error = missatge_error + "Falten els aeroports. "
+        if len(self.vols) == 0:
+            missatge_error = missatge_error + "Falten els vols. "
+
+        if len(missatge_error) > 0:
+            self.label_estat_vols.config(text="ERROR: " + missatge_error, fg="red")
+            return
+
+        #busquem els vols llargs
+        vols_llargs = LongDistanceArrivals(self.vols, self.aeroports)
+        if len(vols_llargs) == 0:
+            self.label_estat_vols.config(text="No s'han trobat vols a més de 2000km.", fg="blue")
+            return
+
+        nom_arxiu = "trajectes_llargs_temp.kml"
+        MapFlights(vols_llargs, self.aeroports, nom_arxiu)
+        self._obrir_kml(nom_arxiu)
+        self.label_estat_vols.config(text="Mapa de llarga distància obert a Google Earth.", fg="black")
+
 
 if __name__ == "__main__":
     root = tk.Tk()
+    root.geometry("750x450")
     app = InterficieAeroports(root)
     root.mainloop()
